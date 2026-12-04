@@ -22,6 +22,21 @@ Orchestrated end-to-end by **Apache Airflow** and scheduled every 2 hours via a 
 
 ---
 
+📊 Data Analysis
+
+After the pipeline stopped collecting, I analyzed the stored readings (4 cities: Berlin, London, New York, Tokyo) with SQL and Python and published the results as a Tableau Public dashboard. Production data covers 433 runs and 1,732 readings.
+
+Finding	Result
+Storm alerts predict rain	Rain fell within the next 6 hours after 84% of storm alerts (≥3 hPa pressure drop over 3 hours), compared with 15% of readings with no alert.
+Humidity alert is noisy	The high-humidity alert (>80%) fired on 46% of readings (794 of 1,732), so it carries little information on its own.
+Wind alert never fired	OpenWeatherMap returns wind speed in m/s (metric units), but the alert threshold assumes mph, so the wind alert could not trigger. This is a known issue with a planned fix (convert m/s to mph before applying thresholds).
+Daily temperature pattern	All four cities peak in mid-afternoon local time; New York has the largest daily swing.
+Pipeline reliability	433 consecutive runs with no gap longer than 3 hours.
+
+Caveats: There were only 32 storm alerts, so the 84% figure comes from a small sample, and it is an observed association, not a statistical test or a causal claim. Timestamps are stored in UTC and converted to each city's local time for the daily-pattern analysis.
+
+---
+
 ## 🛠️ Tech Stack & Structure
 
 *   **Orchestration & Backend:** Apache Airflow, Python 3.10, FastAPI, Uvicorn, Pydantic.
