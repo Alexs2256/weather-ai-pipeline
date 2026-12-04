@@ -22,7 +22,7 @@ Orchestrated end-to-end by **Apache Airflow** and scheduled every 2 hours via a 
 
 ---
 
-📊 Data Analysis
+## 📊 Data Analysis
 
 After the pipeline stopped collecting, I analyzed the stored readings (4 cities: Berlin, London, New York, Tokyo) with SQL and Python and published the results as a Tableau Public dashboard. Production data covers 433 runs and 1,732 readings.
 
