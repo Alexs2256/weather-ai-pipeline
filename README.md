@@ -24,7 +24,7 @@ Orchestrated end-to-end by **Apache Airflow** and scheduled every 2 hours via a 
 
 ## 📊 Data Analysis
 
-After the pipeline stopped collecting, I analyzed the stored readings (4 cities: Berlin, London, New York, Tokyo) with SQL and Python and published the results as a Tableau Public dashboard. Production data covers 433 runs and 1,732 readings.
+After the pipeline stopped collecting, I analyzed the stored readings (4 cities: Berlin, London, New York, Tokyo) with SQL and Python and published the results as a [Tableau Public dashboard](https://public.tableau.com/app/profile/alexander.stavrou/viz/WeatherPipelineDashboard/Dashboard1). Production data covers 433 runs and 1,732 readings.
 
 Finding	Result
 Storm alerts predict rain	Rain fell within the next 6 hours after 84% of storm alerts (≥3 hPa pressure drop over 3 hours), compared with 15% of readings with no alert.
