@@ -56,6 +56,8 @@ After the pipeline stopped collecting, I analyzed the stored readings (4 cities:
 
 ## 🏢 Data Warehouse (BigQuery + dbt)
 
+<img width="3200" height="1520" alt="image" src="https://github.com/user-attachments/assets/402c8d2e-61d2-426a-a600-bd6731aaf117" />
+
 After the production run, I loaded the stored readings into BigQuery and built a dbt project on top of them.
 
 **What it does**
