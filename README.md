@@ -37,6 +37,44 @@ Caveats: There were only 32 storm alerts, so the 84% figure comes from a small s
 
 ---
 
+🏢 Data Warehouse (BigQuery + dbt)
+
+After the production run, I loaded the stored readings into BigQuery and built a dbt project on top of them.
+
+What it does
+
+Layer	Object	Purpose
+Raw	weather_raw.readings	Untouched copy of the Neon table (1,788 rows).
+Staging	weather_analytics.stg_weather_readings (view)	Filters to the production window (Oct 13 to Nov 18, 2026), deduplicates, renames columns, and adds wind_speed_mph (m/s × 2.23694). Returns 1,732 rows.
+
+The raw table includes 56 rows outside the production window (early test runs and one local test run on Dec 6); staging excludes them, so counts reconcile to the original analysis.
+
+Tests (dbt build: 18 of 18 pass)
+
+not_null on every staging column and unique on reading_id
+accepted_values on the four cities
+Range checks on temperature, humidity, pressure, and wind speed (m/s and mph)
+A dbt unit test: 10 m/s converts to 22.37 mph. A range check alone cannot catch an m/s vs. mph mix-up, because the same number is plausible in both units.
+
+Next: daily city summary and storm-alert outcome marts, then running dbt from the Airflow DAG.
+
+Run it
+
+bash
+# 1. Load Neon -> BigQuery (read-only Neon login; full backfill)
+export NEON_RO_HOST=... NEON_RO_DB=... NEON_RO_USER=... NEON_RO_PASSWORD=...
+export GCP_PROJECT_ID=... GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
+python plugins/weather_pipeline/export_bq.py --full
+
+# 2. Build and test the dbt models
+cd dbt
+dbt debug --profiles-dir .
+dbt build --profiles-dir .
+
+Never commit the service-account key or .env. If your dbt version prompts you to log in to dbt State, it is optional and can be turned off with DBT_ENGINE_MANAGE_STATE=0.
+
+---
+
 ## 🛠️ Tech Stack & Structure
 
 *   **Orchestration & Backend:** Apache Airflow, Python 3.10, FastAPI, Uvicorn, Pydantic.
