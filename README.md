@@ -13,6 +13,8 @@ An automated weather data pipeline that fetches live weather data for global cit
 
 <img width="1408" height="768" alt="Weather AI Data Pipeline Architecture" src="https://github.com/user-attachments/assets/443444ef-ac10-4c13-af74-d59dd629ccd0" />
 
+<img width="1408" height="768" alt="image" src="https://github.com/user-attachments/assets/9a018cb3-8621-4cb7-8648-3ce69f2c60cd" />
+
 Orchestrated end-to-end by **Apache Airflow** and scheduled every 2 hours via a containerized AWS EC2 Linux setup connecting to a managed PostgreSQL database (Neon).
 
 **Warehouse layer (added after the production run):**
