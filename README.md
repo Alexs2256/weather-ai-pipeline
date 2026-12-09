@@ -1,5 +1,7 @@
 # 🌤️ Weather AI Pipeline
 
+[![CI](https://github.com/Alexs2256/weather-ai-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/Alexs2256/weather-ai-pipeline/actions/workflows/ci.yml)
+
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live%20Demo-red?style=for-the-badge&logo=streamlit)](https://weather-ai-pipeline-qhr9ghvc5zcefnmgqyuz7p.streamlit.app/)
 
 An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose.

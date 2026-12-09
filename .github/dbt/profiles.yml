@@ -1,0 +1,10 @@
+# Dummy profile for CI only: `dbt parse` never connects to the warehouse.
+weather_analytics:
+  target: ci
+  outputs:
+    ci:
+      type: bigquery
+      method: oauth
+      project: ci-dummy-project
+      dataset: ci_dummy_dataset
+      threads: 1

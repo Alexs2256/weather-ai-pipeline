@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 import psycopg2
 from fastapi import FastAPI, HTTPException
 from plugins.weather_pipeline.settings import settings

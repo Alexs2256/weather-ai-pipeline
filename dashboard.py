@@ -4,7 +4,6 @@ import psycopg2
 import pytz
 import streamlit as st
 import streamlit.components.v1 as components
-from pathlib import Path
 from plugins.weather_pipeline import pipeline
 from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH
 from plugins.weather_pipeline.weather_prediction import run_pipeline

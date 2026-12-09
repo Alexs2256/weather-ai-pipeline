@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    env:
+      AIRFLOW_HOME: ${{ github.workspace }}/.airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install "apache-airflow==2.10.5" \
+            --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
+          pip install ruff pytest pandas google-genai pydantic-settings deep-translator \
+            python-dotenv pytz requests psycopg2-binary \
+            --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Init Airflow metadata DB (local sqlite)
+        run: airflow db migrate
+      - name: Pytest
+        run: pytest
+
+  dbt-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install dbt-bigquery
+      - name: dbt deps + parse (dummy profile, no warehouse connection)
+        working-directory: dbt
+        run: |
+          dbt deps --profiles-dir ../.github/dbt
+          dbt parse --profiles-dir ../.github/dbt
