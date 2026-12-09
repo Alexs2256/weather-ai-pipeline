@@ -6,7 +6,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from pathlib import Path
 from plugins.weather_pipeline import pipeline
-from plugins.weather_pipeline.weather_prediction import get_weather_alert
+from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH
 from plugins.weather_pipeline.weather_prediction import run_pipeline
 # source ~/airflow_venv/bin/activate
 # streamlit run projects/DataEngineerProj1/dashboard.py
@@ -29,6 +29,7 @@ if _use_st_secrets:
         "port": st.secrets["DB_PORT"],
         "sslmode": "require",
     }
+
 else:
     from plugins.weather_pipeline.settings import settings
     DB_CONFIG = {
@@ -72,7 +73,6 @@ def fetch_latest_records() -> list[dict]:
         }
         for row in rows
     ]
-
 
 @st.cache_data(ttl=600)
 def get_all_summaries() -> dict[str, str]:
@@ -142,7 +142,7 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
     col1.metric("🌡️ Temperature", f"{record['temperature']}°C / {fahrenheit}°F")
     col2.metric("💧 Humidity",    f"{record['humidity']}%")
     col3.metric("🔵 Pressure",    f"{record['pressure']} hPa")
-    col4.metric("💨 Wind Speed",  f"{record['wind_speed']} mph")
+    col4.metric("💨 Wind Speed",  f"{record['wind_speed'] * MS_TO_MPH:.1f} mph")
 
     rain_col, _ = st.columns([1, 3])
     
@@ -183,6 +183,7 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
         record["humidity"],
         record["pressure"],
         record["wind_speed"],
+        record["description"],
         record["timestamp"],
     ], cursor)
 

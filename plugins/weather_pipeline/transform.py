@@ -19,6 +19,7 @@ def create_data_frame(raw_data):
         the results into a dictionary names new_row. Once all of the fields 
         are taken and inserted into new_row for the current iteration, we append 
         the dictionary into the new_data_list"""
+    
     if not raw_data:
         return None
 

@@ -2,6 +2,7 @@ import psycopg2
 import time 
 import logging
 import pytz
+from datetime import timedelta
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
@@ -17,6 +18,9 @@ LATEST_ALL_CITIES_SQL = """
     FROM all_city_weather_data
     ORDER BY city, timestamp DESC;
 """
+
+# OpenWeatherMap "metric" units give wind in m/s; our alert thresholds are in mph.
+MS_TO_MPH = 2.23694
 
 CITY_TIMEZONES = {
     "London":   "Europe/London",
@@ -73,7 +77,7 @@ def extract_from_postgres() -> list[str]:
                     metrics_context = (
                         f"City: {city[0]}, Temp: {city[1]}°C, "
                         f"Humidity: {city[2]}%, Pressure: {city[3]}hPa, "
-                        f"Wind: {city[4]}mph, Description: {city[5]}, " 
+                        f"Wind: {city[4] * MS_TO_MPH:.1f}mph, Description: {city[5]}, "
                         f"Timestamp: {formatted_time}, "
                         f"Alerts: {', '.join(alerts) if alerts else 'None'}"
                     )
@@ -89,7 +93,8 @@ def extract_from_postgres() -> list[str]:
 
 def get_weather_alert(metrics: list[float], cursor):
     """Checks weather metrics against thresholds and returns any relevant alerts."""
-    temp, humidity, pressure, wind_speed = float(metrics[1]), float(metrics[2]), float(metrics[3]), float(metrics[4])
+    temp, humidity, pressure = float(metrics[1]), float(metrics[2]), float(metrics[3])
+    wind_speed = float(metrics[4]) * MS_TO_MPH
     alerts = []
     
     if temp > 35:
@@ -111,26 +116,34 @@ def get_weather_alert(metrics: list[float], cursor):
 
     def get_severe_weather_alert(metrics: list[float]):
         current_pressure = metrics[3]
+        current_time = metrics[6]
+        # Readings are 2 hours apart, so the first one at least 3 hours old
+        # is about 4 hours old. The 15 minutes allow for late runs.
         query = """
-            SELECT city, pressure, timestamp 
+            SELECT pressure, timestamp
             FROM all_city_weather_data
-            WHERE city = %s 
-              AND timestamp >= NOW() - INTERVAL '3 hours'
-            ORDER BY timestamp ASC
+            WHERE city = %s
+              AND timestamp BETWEEN %s AND %s
+            ORDER BY timestamp DESC
             LIMIT 1;
         """
+        oldest = current_time - timedelta(hours=4, minutes=15)
+        newest = current_time - timedelta(hours=2, minutes=45)
         try:
-            cursor.execute(query, (metrics[0],))
+            cursor.execute(query, (metrics[0], oldest, newest))
             result = cursor.fetchone()
-            if result:
-                prev_pressure = result[1]
-            else: 
-                return 
+            if not result:
+                return
         except psycopg2.Error as e:
             logger.error("Database query error: %s", e)
             return None
-        
-        if (prev_pressure - current_pressure) >= 3:
+
+        prev_pressure, prev_time = result
+        # Whole hours, so a few minutes of scheduling delay don't change the result.
+        hours = round((current_time - prev_time).total_seconds() / 3600)
+        drop_per_3_hours = (prev_pressure - current_pressure) * 3 / hours
+
+        if drop_per_3_hours >= 3:
             alerts.append('Drastic drop in pressure detected, STORM ALERT ISSUED')
 
     get_severe_weather_alert(metrics)

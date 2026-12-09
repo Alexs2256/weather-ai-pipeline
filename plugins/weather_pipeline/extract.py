@@ -44,7 +44,6 @@ def extract_main():
     with open(file_path_data, 'w') as f:
         for city in CITY_NAME:
             raw_data = get_weather_data(city, API_KEY)
-            print(raw_data)
             if raw_data:
                 # This line guarantees double quotes are used:
                 json_string = json.dumps(raw_data)

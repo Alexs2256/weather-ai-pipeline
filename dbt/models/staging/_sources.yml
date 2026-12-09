@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: weather_raw
+    database: weather-pipeline-516922
+    schema: weather_raw
+    tables:
+      - name: readings
+        description: Unchanged copy of Neon all_city_weather_data. wind_speed is in m/s.

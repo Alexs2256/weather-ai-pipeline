@@ -1,0 +1,12 @@
+weather_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS') }}"
+      project: weather-pipeline-516922
+      dataset: weather_analytics
+      # Must match the region of the weather_raw dataset.
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 4

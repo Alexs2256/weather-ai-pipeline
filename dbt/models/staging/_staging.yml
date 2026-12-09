@@ -1,0 +1,80 @@
+version: 2
+
+models:
+  - name: stg_weather_readings
+    description: One row per city and timestamp, with clear column names and units.
+    columns:
+      - name: reading_id
+        description: City plus timestamp.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: city
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["London", "New York", "Tokyo", "Berlin"]
+
+      - name: recorded_at
+        description: When the pipeline fetched the reading (UTC).
+        data_tests:
+          - not_null
+
+      - name: temperature_c
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -50
+                max_value: 55
+
+      - name: humidity_pct
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+
+      - name: pressure_hpa
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 870
+                max_value: 1085
+
+      - name: wind_speed_ms
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 75
+
+      - name: wind_speed_mph
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 168
+
+      - name: weather_description
+        data_tests:
+          - not_null
+
+unit_tests:
+  - name: wind_speed_is_converted_from_ms_to_mph
+    model: stg_weather_readings
+    given:
+      - input: source('weather_raw', 'readings')
+        rows:
+          - {city: "London", timestamp: "2026-10-20 12:00:00", wind_speed: 10.0}
+          - {city: "Tokyo", timestamp: "2026-10-20 12:00:00", wind_speed: 0.0}
+    expect:
+      rows:
+        - {city: "London", wind_speed_ms: 10.0, wind_speed_mph: 22.37}
+        - {city: "Tokyo", wind_speed_ms: 0.0, wind_speed_mph: 0.0}
