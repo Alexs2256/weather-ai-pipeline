@@ -93,7 +93,7 @@ def extract_from_postgres() -> list[str]:
 
 def get_weather_alert(metrics: list[float], cursor):
     """Checks weather metrics against thresholds and returns any relevant alerts."""
-    temp, humidity, pressure = float(metrics[1]), float(metrics[2]), float(metrics[3])
+    temp, humidity = float(metrics[1]), float(metrics[2])
     wind_speed = float(metrics[4]) * MS_TO_MPH
     alerts = []
     

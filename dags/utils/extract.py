@@ -1,9 +1,7 @@
 import requests
 import json
 import os
-import pandas as pd
 from pathlib import Path
-from datetime import datetime
 from dotenv import load_dotenv
 
 load_dotenv()
