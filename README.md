@@ -4,7 +4,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live%20Demo-red?style=for-the-badge&logo=streamlit)](https://weather-ai-pipeline-qhr9ghvc5zcefnmgqyuz7p.streamlit.app/)
 
-An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose.
+An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose. Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau, and the code is checked by GitHub Actions CI.
 
 ---
 
@@ -44,6 +44,20 @@ AWS EC2 (Linux, Docker Compose)
   Managed PostgreSQL (Neon)  ◄── also used by the Streamlit Cloud live demo
 ```
 
+### Analytics layer
+
+```
+Neon PostgreSQL ──► export_bq.py ──► BigQuery (weather_raw.readings)
+                                          │
+                                          ▼
+                              dbt: stg_weather_readings
+                              (date window, dedup, units)
+                              + 16 data tests + 1 unit test
+                                          │
+                                          ▼
+                                   Tableau dashboard
+```
+
 ---
 
 ## ✨ Features
@@ -57,6 +71,9 @@ AWS EC2 (Linux, Docker Compose)
 - **Multilingual TTS** — Browser-based text-to-speech reads summaries in Japanese (Tokyo), German (Berlin), British English (London), and American English (New York)
 - **Cloud deployment** — Airflow, FastAPI, and Streamlit run on an AWS EC2 Linux server using Docker Compose
 - **Docker** — PostgreSQL runs in a Docker container for easy local setup
+- **Data Warehouse & Testing** — Production readings exported to BigQuery and modeled with dbt, with 16 data tests and a unit test
+- **Analysis** — Tableau Public dashboard measuring how well the storm alerts predicted rain
+- **CI** — GitHub Actions runs linting, a DAG integrity test, and `dbt parse` on every push and pull request
 
 ---
 
@@ -72,6 +89,10 @@ AWS EC2 (Linux, Docker Compose)
 | API | FastAPI + Uvicorn |
 | Dashboard | Streamlit |
 | Cloud / Deployment | AWS EC2, Docker Compose |
+| Data Warehouse | Google BigQuery |
+| Transformation & Testing | dbt (staging model, data tests, unit test) |
+| Analysis | Tableau Public |
+| CI | GitHub Actions (ruff, pytest, dbt parse) |
 | Language | Python 3.10 |
 | Packaging | pyproject.toml |
 
@@ -89,7 +110,11 @@ weather-ai-pipeline/
 │       ├── transform.py         # Cleans and structures data
 │       ├── load.py              # Loads data into PostgreSQL
 │       ├── weather_prediction.py # Gemini LLM summaries + alert logic
+│       ├── export_bq.py         # Exports readings to BigQuery
 │       └── settings.py          # Environment variable config
+├── dbt/                         # BigQuery staging model and tests
+├── tests/                       # Airflow DAG integrity test
+├── .github/workflows/ci.yml     # GitHub Actions CI
 ├── api.py                       # FastAPI REST API
 ├── dashboard.py                 # Streamlit dashboard
 ├── pyproject.toml
@@ -242,6 +267,48 @@ Alerts are generated automatically based on metric thresholds:
 | 🟠 High Wind Warning | Wind > 40mph |
 | 🔴 Storm Alert | Pressure falling by an average of ≥ 3hPa per 3 hours (measured over 3–4 hours) |
 | 🔵 High Humidity Alert | Humidity > 80% |
+
+Wind arrives from OpenWeatherMap in m/s and is converted to mph before the wind thresholds are checked.
+
+---
+
+## 🧪 Data Warehouse & Data Quality (dbt + BigQuery)
+
+After 36 days in production (433 scheduled runs), the readings were exported to BigQuery and modeled with dbt.
+
+**Staging model:** `dbt/models/staging/stg_weather_readings.sql`
+- Keeps only the production window (2026-10-13 through 2026-11-18 UTC), excluding test rows
+- Removes duplicate loads (one row per city and timestamp, using `QUALIFY ROW_NUMBER()`)
+- Renames columns with their units and converts wind speed from m/s to mph
+
+**Tests:** `dbt/models/staging/_staging.yml`
+- 16 data tests: not-null, unique keys, accepted city values, and valid ranges using a custom generic test (`dbt/tests/generic/in_range.sql`)
+- 1 unit test confirming the m/s → mph conversion
+
+**Result:** 56 rows excluded; the model reconciles to the 1,732 production readings.
+
+```bash
+cd dbt
+dbt build   # runs the model and all tests (needs BigQuery credentials)
+```
+
+---
+
+## 📊 Analysis Findings (Tableau)
+
+- Rain followed **84%** of pressure-drop storm alerts, vs. **15%** of readings with no alert
+- Found and fixed a **units mismatch**: wind was stored in m/s but compared directly to mph thresholds, so the High Wind alert could never fire
+
+[View the Tableau dashboard](https://public.tableau.com/app/profile/alexander.stavrou/viz/WeatherPipelineDashboard/Dashboard1)
+
+---
+
+## ✅ CI
+
+Every push and pull request runs `.github/workflows/ci.yml`:
+- **ruff**: lints the Python code
+- **pytest**: checks that the Airflow DAG loads with no import errors and has 4 tasks
+- **dbt parse**: checks the dbt project compiles, using a dummy profile (no warehouse credentials needed)
 
 ---
 
