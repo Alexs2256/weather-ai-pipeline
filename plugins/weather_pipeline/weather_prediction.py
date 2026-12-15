@@ -2,7 +2,7 @@ import psycopg2
 import time 
 import logging
 import pytz
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
@@ -41,10 +41,11 @@ DB_CONFIG = {
 }
 
 # --- Pydantic Data Schemas ---
+# Gemini fills in only city and summary. The generation time is set in Python
+# (see load_back_to_postgres) because it is part of the table's primary key.
 class CityWeatherSummary(BaseModel):
     city: str
     summary: str
-    generated_at: str
 
 class WeatherDescription(BaseModel):
     cities: list[CityWeatherSummary]
@@ -129,6 +130,7 @@ def get_weather_alert(metrics: list[float], cursor):
         """
         oldest = current_time - timedelta(hours=4, minutes=15)
         newest = current_time - timedelta(hours=2, minutes=45)
+        
         try:
             cursor.execute(query, (metrics[0], oldest, newest))
             result = cursor.fetchone()
@@ -199,6 +201,9 @@ def transform_weather_with_gemini(metrics_context: list[str]) -> WeatherDescript
 
 def load_back_to_postgres(weather_description: WeatherDescription):
     """Inserts structured LLM summaries back into target PostgreSQL table."""
+    # One timestamp per run, in UTC without a timezone label, matching how
+    # all_city_weather_data stores its timestamps.
+    generated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     try:
         with psycopg2.connect(**DB_CONFIG) as conn:
             with conn.cursor() as cursor:
@@ -215,7 +220,7 @@ def load_back_to_postgres(weather_description: WeatherDescription):
                         INSERT INTO gemini_prompt (city, summary, generated_at)
                         VALUES (%s, %s, %s)
                         ON CONFLICT (city, generated_at) DO NOTHING
-                    """, (city.city, city.summary, city.generated_at))
+                    """, (city.city, city.summary, generated_at))
             conn.commit()
         logger.info("Saved summaries to postgres")
     except psycopg2.Error as e:

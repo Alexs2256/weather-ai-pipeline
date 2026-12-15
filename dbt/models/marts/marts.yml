@@ -1,0 +1,21 @@
+version: 2
+
+# Describe and test each marts model here. Add an entry per .sql file in this
+# folder; the `name` must match the filename (without .sql). Example:
+#
+# models:
+#   - name: daily_city_weather
+#     description: One row per city per day, aggregated from stg_weather_readings.
+#     columns:
+#       - name: city
+#         data_tests:
+#           - not_null
+#       - name: day
+#         data_tests:
+#           - not_null
+#       - name: avg_temp_c
+#         data_tests:
+#           - in_range:
+#               arguments:
+#                 min_value: -50
+#                 max_value: 55
