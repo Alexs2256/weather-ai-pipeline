@@ -1,20 +1,6 @@
 # Secrets
 .env
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-
-# Data files
-data/
-*.csv
-
-# IDE
-.idea/
-
-# Secrets
-.env
+.streamlit/
 
 # Python
 __pycache__/
@@ -37,6 +23,8 @@ airflow.cfg
 webserver_config.py
 logs/
 
-# OS
-.DS_Store.streamlit/
+# dbt (generated user id file)
 .user.yml
+
+# OS
+.DS_Store

@@ -66,6 +66,87 @@ models:
         data_tests:
           - not_null
 
+  - name: stg_weather_forecasts
+    description: >
+      One row per city, target hour and forecast lead time, with clear column
+      names and units. Values are what the forecast predicted lead_days days
+      before target_at, not what was observed. Data by Open-Meteo.com (CC BY 4.0).
+    columns:
+      - name: forecast_id
+        description: City, target hour and lead days.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: city
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["London", "New York", "Tokyo", "Berlin"]
+
+      - name: target_at
+        description: The hour (UTC) the forecast is predicting.
+        data_tests:
+          - not_null
+
+      - name: lead_days
+        description: Days between when the forecast was made and target_at.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
+      - name: temperature_c
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -50
+                max_value: 55
+
+      - name: humidity_pct
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+
+      - name: pressure_hpa
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 870
+                max_value: 1085
+
+      - name: wind_speed_ms
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 75
+
+      - name: wind_speed_mph
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 168
+
+      - name: precipitation_mm
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 300
+
 unit_tests:
   - name: wind_speed_is_converted_from_ms_to_mph
     model: stg_weather_readings

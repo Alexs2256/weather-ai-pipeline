@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: int_forecast_vs_actual
+    description: >
+      Each Open-Meteo forecast matched to the OpenWeatherMap reading for the
+      same city and hour. Errors are forecast minus actual. Forecast hours
+      without a reading (the pipeline ran every 2 hours) are not included.
+    columns:
+      - name: forecast_id
+        description: One forecast matches at most one reading.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: reading_id
+        data_tests:
+          - not_null
+
+      - name: lead_days
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
+      - name: temperature_error_c
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -30
+                max_value: 30
+
+      - name: pressure_error_hpa
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -80
+                max_value: 80
+
+      - name: wind_speed_error_ms
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -40
+                max_value: 40

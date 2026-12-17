@@ -75,7 +75,7 @@ def get_city_weather(city: str):
                     "timestamp":   str(row[5]),
                 }
                 return city_data
-        raise HTTPException(status_code=404, detail=f"City '{row[0]}' not found")
+        raise HTTPException(status_code=404, detail=f"City '{city}' not found")
     except HTTPException:
         raise
     except Exception as e:

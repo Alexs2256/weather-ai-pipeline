@@ -6,6 +6,8 @@
 
 An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose. Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau (including a 7-day forecast accuracy study), and the code is checked by GitHub Actions CI.
 
+> **Status:** the pipeline ran in production on AWS EC2 from Oct 13 to Nov 18, 2026 (433 scheduled runs) and is now paused, so the live demo shows data through Nov 18.
+
 ---
 
 ## 🏗️ Architecture
@@ -23,11 +25,11 @@ OpenWeatherMap API
   [Load] ──► PostgreSQL (all_city_weather_data)
        │
        ▼
-  [Gemini LLM] ──► AI-generated multilingual summaries ──► PostgreSQL (gemini_prompt)
+  [Gemini LLM] ──► AI-generated summaries ──► PostgreSQL (gemini_prompt)
        │
        ├──► FastAPI  ──► REST endpoints (/weather, /weather/{city}, /weather/{city}/summary)
        │
-       └──► Streamlit Dashboard ──► Live weather cards, alerts, multilingual TTS
+       └──► Streamlit Dashboard ──► Live weather cards, alerts, text-to-speech
 ```
 
 Orchestrated end-to-end by **Apache Airflow**, scheduled every 2 hours.
@@ -52,7 +54,7 @@ Neon PostgreSQL ──► export_bq.py ──► BigQuery (weather_raw.readings)
                                           ▼
                               dbt: stg_weather_readings
                               (date window, dedup, units)
-                              + 16 data tests + 1 unit test
+                              + data tests + 1 unit test
                                           │
                                           ▼
                                    Tableau dashboard
@@ -69,15 +71,15 @@ GFS 1–7 day forecasts ──► BigQuery ──► joined to production readin
 ## ✨ Features
 
 - **ETL Pipeline** — Extracts live weather data from OpenWeatherMap for London, New York, Tokyo, and Berlin
-- **AI Summaries** — Google Gemini generates natural language weather reports, written in the local language first then translated to English, with structured output validation (Pydantic) and automatic model fallback
+- **AI Summaries** — Google Gemini generates English weather reports with clothing and activity tips, using structured output validation (Pydantic), retries, and automatic model fallback
 - **Weather Alert System** — Multi-signal detection for heat, frost, blizzard, fire weather, high winds, humidity, and storm conditions
 - **Storm Detection** — Pressure drop analysis against a reading 3–4 hours earlier to detect incoming storms
 - **FastAPI REST API** — Three endpoints to query current weather and AI summaries programmatically
 - **Streamlit Dashboard** — Live weather cards with country flags, condition icons, and alert banners
-- **Multilingual TTS** — Browser-based text-to-speech reads summaries in Japanese (Tokyo), German (Berlin), British English (London), and American English (New York)
+- **Text-to-Speech** — Browser-based text-to-speech reads each city's summary aloud
 - **Cloud deployment** — Airflow, FastAPI, and Streamlit run on an AWS EC2 Linux server using Docker Compose
 - **Docker** — PostgreSQL runs in a Docker container for easy local setup
-- **Data Warehouse & Testing** — Production readings exported to BigQuery and modeled with dbt, with 16 data tests and a unit test
+- **Data Warehouse & Testing** — Production readings exported to BigQuery and modeled with dbt, with 53 data tests and a unit test across the project
 - **Analysis** — Tableau Public dashboards measuring how well the storm alerts predicted rain, and how accurate 1–7 day temperature forecasts were against the pipeline's own readings
 - **CI** — GitHub Actions runs linting, a DAG integrity test, and `dbt parse` on every push and pull request
 
@@ -116,9 +118,10 @@ weather-ai-pipeline/
 │       ├── transform.py         # Cleans and structures data
 │       ├── load.py              # Loads data into PostgreSQL
 │       ├── weather_prediction.py # Gemini LLM summaries + alert logic
-│       ├── export_bq.py         # Exports readings to BigQuery
+│       ├── export_bq.py         # Exports readings and forecasts to BigQuery
+│       ├── extract_forecast.py  # Downloads archived forecasts from Open-Meteo
 │       └── settings.py          # Environment variable config
-├── dbt/                         # BigQuery staging model and tests
+├── dbt/                         # BigQuery staging, intermediate and mart models, with tests
 ├── tests/                       # Airflow DAG integrity test
 ├── .github/workflows/ci.yml     # GitHub Actions CI
 ├── api.py                       # FastAPI REST API
@@ -211,7 +214,7 @@ streamlit run dashboard.py
 
 ## ☁️ Deployment (AWS EC2)
 
-The pipeline runs on a Linux AWS EC2 instance, with Airflow, the FastAPI service, and the Streamlit dashboard managed together through Docker Compose.
+The pipeline ran on a Linux AWS EC2 instance, with Airflow, the FastAPI service, and the Streamlit dashboard managed together through Docker Compose.
 
 **Overview**
 1. Launch an EC2 instance (Linux) and install Docker and Docker Compose.
@@ -265,12 +268,13 @@ Alerts are generated automatically based on metric thresholds:
 
 | Alert | Condition |
 |---|---|
-| 🔴 Heat Warning | Temp > 35°C |
+| 🟠 Heat Warning | Temp > 32°C, up to 35°C |
+| 🔴 Heat Advisory | Temp > 35°C |
 | 🔴 Extreme Heat Warning | Temp > 35°C + Humidity > 80% |
-| 🔴 Fire Weather Warning | Temp > 35°C + Wind > 20mph + Humidity < 25% |
-| 🔴 Blizzard Warning | Temp < 0°C + Wind > 35mph |
+| 🔴 Fire Weather Warning | Temp > 35°C + Wind ≥ 20mph + Humidity ≤ 25% |
+| 🔴 Blizzard Warning | Temp < 0°C + Wind ≥ 35mph |
 | 🟠 Frost Warning | Temp < 0°C |
-| 🟠 High Wind Warning | Wind > 40mph |
+| 🟠 High Wind Warning | Wind ≥ 40mph |
 | 🔴 Storm Alert | Pressure falling by an average of ≥ 3hPa per 3 hours (measured over 3–4 hours) |
 | 🔵 High Humidity Alert | Humidity > 80% |
 
@@ -290,6 +294,8 @@ After 36 days in production (433 scheduled runs), the readings were exported to 
 **Tests:** `dbt/models/staging/_staging.yml`
 - 16 data tests: not-null, unique keys, accepted city values, and valid ranges using a custom generic test (`dbt/tests/generic/in_range.sql`)
 - 1 unit test confirming the m/s → mph conversion
+
+The forecast models (`stg_weather_forecasts`, `int_forecast_vs_actual`, `fct_forecast_accuracy`) have their own tests, for 53 data tests in the whole project.
 
 **Result:** 56 rows excluded; the model reconciles to the 1,732 production readings.
 
@@ -357,7 +363,9 @@ Values marked ≈ are read from the dashboard.
 
 **Limits:** one model (GFS), four cities, about five weeks in autumn, measured against OpenWeatherMap readings rather than official weather stations. The biases may differ in other seasons or against station data.
 
-[View the forecast accuracy dashboard](FORECAST_DASHBOARD_URL)
+[View the forecast accuracy dashboard](https://public.tableau.com/app/profile/alexander.stavrou/viz/Book1_17974840059440/Dashboard1)
+
+Forecast data: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), GFS global model.
 
 ---
 
