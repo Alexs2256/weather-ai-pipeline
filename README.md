@@ -4,7 +4,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live%20Demo-red?style=for-the-badge&logo=streamlit)](https://weather-ai-pipeline-qhr9ghvc5zcefnmgqyuz7p.streamlit.app/)
 
-An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose. Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau, and the code is checked by GitHub Actions CI.
+An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose. Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau (including a 7-day forecast accuracy study), and the code is checked by GitHub Actions CI.
 
 ---
 
@@ -56,6 +56,12 @@ Neon PostgreSQL ──► export_bq.py ──► BigQuery (weather_raw.readings)
                                           │
                                           ▼
                                    Tableau dashboard
+
+GFS 1–7 day forecasts ──► BigQuery ──► joined to production readings
+                                       (UTC target time, same city)
+                                          │
+                                          ▼
+                          Tableau forecast accuracy dashboard
 ```
 
 ---
@@ -72,7 +78,7 @@ Neon PostgreSQL ──► export_bq.py ──► BigQuery (weather_raw.readings)
 - **Cloud deployment** — Airflow, FastAPI, and Streamlit run on an AWS EC2 Linux server using Docker Compose
 - **Docker** — PostgreSQL runs in a Docker container for easy local setup
 - **Data Warehouse & Testing** — Production readings exported to BigQuery and modeled with dbt, with 16 data tests and a unit test
-- **Analysis** — Tableau Public dashboard measuring how well the storm alerts predicted rain
+- **Analysis** — Tableau Public dashboards measuring how well the storm alerts predicted rain, and how accurate 1–7 day temperature forecasts were against the pipeline's own readings
 - **CI** — GitHub Actions runs linting, a DAG integrity test, and `dbt parse` on every push and pull request
 
 ---
@@ -300,6 +306,58 @@ dbt build   # runs the model and all tests (needs BigQuery credentials)
 - Found and fixed a **units mismatch**: wind was stored in m/s but compared directly to mph thresholds, so the High Wind alert could never fire
 
 [View the Tableau dashboard](https://public.tableau.com/app/profile/alexander.stavrou/viz/WeatherPipelineDashboard/Dashboard1)
+
+---
+
+## 🎯 Forecast Accuracy Analysis (BigQuery + Tableau)
+
+**Question:** how accurate are 1–7 day temperature forecasts, and does that differ by city?
+
+**Data:** 12,124 forecast-vs-actual pairs: 4 cities × 7 lead days × 433 readings, Oct–Nov 2026. Each forecast is matched to the pipeline's own reading for the same city and target time. Forecasts were requested in UTC and readings are stored in UTC, so the join compares UTC to UTC.
+
+**Metrics**
+- **Absolute error** = |forecast − actual|: how far off the forecast was
+- **Bias** = forecast − actual: whether forecasts run warm (above 0) or cold (below 0)
+
+### Debugging the data before trusting it
+
+The first version of the analysis showed two results that didn't make sense:
+- **New York's 1-day forecast was worse than its 7-day forecast** (avg error ≈ 2.55 °C, with bias ≈ −2.5 °C, so almost every 1-day forecast was too cold)
+- **Tokyo's error stayed flat (≈ 1.8 °C) from day 1 to day 6**, instead of improving at shorter lead times
+
+Steps taken:
+1. **Ruled out a time-zone misalignment.** Shifted the forecasts by −10 to +10 hours and found the best-fitting shift for every city, before and after the late-October clock changes. All 8 results were 0 hours.
+2. **Found the real cause.** The forecast API's default chose different weather models depending on city and lead day (for example, HRRR for New York day 1 and GFS for days 2–3), so the lead days were not comparable.
+3. **Fixed it** by requesting the GFS global model for every city and lead day.
+
+| | Before | After |
+|---|---|---|
+| New York, day-1 avg error | ≈ 2.55 °C | 0.94 °C |
+| Tokyo, day-1 avg error | ≈ 1.8 °C | 1.17 °C |
+
+After the fix, error rises with every added lead day in all four cities.
+
+### Findings
+
+| City | Avg error, day 1 | Avg error, day 7 | Bias (forecast − actual) |
+|---|---|---|---|
+| Berlin | ≈ 1.3 °C | ≈ 2.3 °C | ≈ +1.0 to +1.4 °C (warm) |
+| London | ≈ 1.05 °C | ≈ 2.2 °C | ≈ +0.7 to +1.3 °C (warm) |
+| New York | 0.94 °C | ≈ 2.45 °C | ≈ −0.2 to −0.85 °C (cold, growing with lead time) |
+| Tokyo | 1.17 °C | ≈ 1.9 °C | ≈ +0.3 to +0.6 °C (slightly warm) |
+
+Values marked ≈ are read from the dashboard.
+
+- **Error roughly doubles over a week:** about 1 °C for next-day forecasts and about 2–2.4 °C at 7 days.
+- **The ranking flips:** New York has the most accurate next-day forecast and the least accurate 7-day forecast; Tokyo holds up best at 7 days.
+- **The largest misses (10 °C or more) are almost all at lead days 5–7**, during sudden warm spells and cold snaps.
+- **GFS runs warm in Berlin.** After switching to GFS, Berlin's day-1 average forecast rose 0.57 °C and its bias rose 0.58 °C, so the change came from the model, not the matching.
+
+**Remaining bias is reported, not corrected.** A model grid point and a city reading can genuinely differ, so the data was not adjusted or filtered to shrink the bias.
+
+**Limits:** one model (GFS), four cities, about five weeks in autumn, measured against OpenWeatherMap readings rather than official weather stations. The biases may differ in other seasons or against station data.
+
+[View the forecast accuracy dashboard](FORECAST_DASHBOARD_URL)
 
 ---
 
