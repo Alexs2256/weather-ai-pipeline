@@ -7,3 +7,9 @@ sources:
     tables:
       - name: readings
         description: Unchanged copy of Neon all_city_weather_data. wind_speed is in m/s.
+      - name: forecasts
+        description: >
+          Archived Open-Meteo forecasts (Previous Runs API), loaded from
+          data/forecast_history.jsonl. One row per city, target hour and lead
+          time (1 to 7 days before the target hour). wind_speed is in m/s.
+          Data by Open-Meteo.com, CC BY 4.0.
