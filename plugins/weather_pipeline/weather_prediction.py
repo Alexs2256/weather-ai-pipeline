@@ -69,7 +69,7 @@ def extract_from_postgres() -> list[str]:
                 rows = cursor.fetchall()
 
                 for city in rows:
-                    metrics = [city[0], city[1], city[5], city[6], city[7], city[9], city[12]]
+                    metrics = [city[0], city[1], city[5], city[6], city[7], city[9], city[12], city[2], city[8], city[11]]
                     
                     alerts = get_weather_alert(metrics, cursor)
 
@@ -109,19 +109,43 @@ def get_weather_alert(metrics: list[float], cursor):
     alerts = []
     
     if temp > 35:
-        alerts.append("High temperatures, HEAT ADVISORY ALERT ISSUED")
+        alerts.append("High temperatures, HEAT WARNING ISSUED")
         if wind_speed >= 20 and humidity <= 25 and temp > 35:
             alerts.append("High winds, low humidity and high temperatures, FIRE WEATHER WARNING ISSUED")
     elif temp > 32:
-        alerts.append("HEAT WARNING, Temperatures are above average, pose health risks to vulnerable groups, like the elderly.")
+        alerts.append("HEAT ADVISORY, Temperatures are above average, pose health risks to vulnerable groups, like the elderly.")
     elif temp < 0:
         alerts.append("Freezing temperatures expected, FROST WARNING ISSUED")
         if temp < 0 and wind_speed >= 35:
-            alerts.append("Blizzard conditions expected, TRAVEL WARNING ISSUED")
+            alerts.append("BLIZZARD conditions expected, TRAVEL WARNING ISSUED")
     if humidity > 80 and temp >= 33:
         alerts.append("Heat stroke is highly likely with any prolonged outdoor exposure, EXTREME HEAT WARNING ISSUED")
     if wind_speed >= 40:
         alerts.append("High winds expected, POSSIBLE DAMAGE TO TREES AND POWERLINES")
+
+    # Everyday advisories. These values are empty on older rows.
+    feels_like = metrics[7]
+    main = metrics[8]
+    visibility = metrics[9]
+
+    if main == "Rain" or main == "Drizzle":
+        alerts.append("Rain ADVISORY, wet conditions, bring an umbrella")
+    elif main == "Snow":
+        alerts.append("Snow ADVISORY, surfaces may be slippery")
+    elif main == "Thunderstorm":
+        alerts.append("Thunderstorm ADVISORY, limit time outdoors")
+
+    if visibility is not None and visibility < 1000:
+        alerts.append("Low visibility ADVISORY, take care when travelling")
+
+    if wind_speed >= 20 and wind_speed < 40:
+        alerts.append("Windy conditions ADVISORY, secure loose items")
+
+    if feels_like is not None:
+        if feels_like <= 0:
+            alerts.append("Cold ADVISORY, dress in warm layers")
+        elif feels_like >= 28 and temp <= 32:
+            alerts.append("Warm weather ADVISORY, stay hydrated")
 
     def get_severe_weather_alert(metrics: list[float]):
         current_pressure = metrics[3]
@@ -168,8 +192,6 @@ def transform_weather_with_gemini(metrics_context: list[str]) -> WeatherDescript
         raise ValueError("GEMINI_API_KEY not set in environment")
 
     client = genai.Client(api_key=custom_key)
-
-    print(metrics_context)
     
     for model_name in MODEL_FALLBACKS:
         for attempt in range(3):

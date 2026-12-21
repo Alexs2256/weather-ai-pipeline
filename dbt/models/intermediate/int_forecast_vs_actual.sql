@@ -30,6 +30,7 @@ select
 
     f.precipitation_mm as forecast_precipitation_mm,
     r.weather_description as actual_weather_description
+    
 from {{ ref('stg_weather_forecasts') }} as f
 inner join {{ ref('stg_weather_readings') }} as r
     on f.city = r.city
