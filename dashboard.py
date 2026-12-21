@@ -220,6 +220,9 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
         record["wind_speed"],
         record["description"],
         record["timestamp"],
+        record["feels_like"],
+        record["main"],
+        record["visibility"],
     ], cursor)
 
     if alerts:
