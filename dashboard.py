@@ -42,7 +42,8 @@ else:
 
 LATEST_ALL_CITIES_SQL = """
     SELECT DISTINCT ON (city)
-        city, temperature, humidity, pressure, wind_speed, description, timestamp
+        city, temperature, humidity, pressure, wind_speed, description, timestamp,
+        feels_like, temp_min, temp_max, main, clouds, visibility
     FROM all_city_weather_data
     ORDER BY city, timestamp DESC;
 """
@@ -60,18 +61,25 @@ def fetch_latest_records() -> list[dict]:
         with conn.cursor() as cursor:
             cursor.execute(LATEST_ALL_CITIES_SQL)
             rows = cursor.fetchall()
-    return [
-        {
-            "city":        row[0],
-            "temperature": row[1],
-            "humidity":    row[2],
-            "pressure":    row[3],
-            "wind_speed":  row[4],
-            "description": row[5],
-            "timestamp":   row[6],
-        }
-        for row in rows
-    ]
+    records = []
+    for i in range(len(rows)):
+        row = rows[i]
+        record = {}
+        record["city"] = row[0]
+        record["temperature"] = row[1]
+        record["humidity"] = row[2]
+        record["pressure"] = row[3]
+        record["wind_speed"] = row[4]
+        record["description"] = row[5]
+        record["timestamp"] = row[6]
+        record["feels_like"] = row[7]
+        record["temp_min"] = row[8]
+        record["temp_max"] = row[9]
+        record["main"] = row[10]
+        record["clouds"] = row[11]
+        record["visibility"] = row[12]
+        records.append(record)
+    return records
 
 @st.cache_data(ttl=600)
 def get_all_summaries() -> dict[str, str]:
@@ -86,6 +94,12 @@ def format_timestamp(ts, timezone_str):
     if ts.tzinfo is None:
         ts = pytz.utc.localize(ts)
     return ts.astimezone(tz).strftime("%Y-%m-%d %I:%M %p %Z")
+
+def format_temperature(celsius):
+    if celsius is None:
+        return "N/A"
+    fahrenheit = round(celsius * 9/5 + 32, 2)
+    return f"{celsius}°C / {fahrenheit}°F"
 
 def speak_summary(text: str, city: str):
     """Renders a TTS button using the browser's built-in speechSynthesis API."""
@@ -142,6 +156,28 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
     col2.metric("💧 Humidity",    f"{record['humidity']}%")
     col3.metric("🔵 Pressure",    f"{record['pressure']} hPa")
     col4.metric("💨 Wind Speed",  f"{record['wind_speed'] * MS_TO_MPH:.1f} mph")
+
+    feels_col, min_col, max_col, _ = st.columns(4)
+    feels_col.metric("🤔 Feels Like", format_temperature(record["feels_like"]))
+    min_col.metric("🔽 Min Right Now", format_temperature(record["temp_min"]))
+    max_col.metric("🔼 Max Right Now", format_temperature(record["temp_max"]))
+
+    conditions_text = "N/A"
+    if record["main"] is not None:
+        conditions_text = record["main"]
+
+    clouds_text = "N/A"
+    if record["clouds"] is not None:
+        clouds_text = f"{record['clouds']}%"
+
+    visibility_text = "N/A"
+    if record["visibility"] is not None:
+        visibility_text = f"{record['visibility'] / 1000:.1f} km"
+
+    conditions_col, clouds_col, visibility_col, _ = st.columns(4)
+    conditions_col.metric("🌍 Conditions", conditions_text)
+    clouds_col.metric("☁️ Cloud Cover", clouds_text)
+    visibility_col.metric("👁️ Visibility", visibility_text)
 
     rain_col, _ = st.columns([1, 3])
     

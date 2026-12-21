@@ -28,10 +28,16 @@ def create_data_frame(raw_data):
     for data_record in raw_data:
         city = data_record['name']
         temp = data_record['main']['temp']
+        feels_like = data_record['main']['feels_like']
+        temp_min = data_record['main']['temp_min']
+        temp_max = data_record['main']['temp_max']
         humidity = data_record['main']['humidity']
         pressure = data_record['main']['pressure']
         wind_speed = data_record['wind']['speed']
+        main = data_record['weather'][0]['main']
         description = data_record['weather'][0]['description']
+        clouds = data_record['clouds']['all']
+        visibility = data_record.get('visibility', None)
         # Use the timestamp from extraction instead
         timestamp = data_record.get('_extracted_at', datetime.now(timezone.utc).isoformat())
 
@@ -39,10 +45,16 @@ def create_data_frame(raw_data):
         new_row = {
             'city': city,
             'temperature': temp,
+            'feels_like': feels_like,
+            'temp_min': temp_min,
+            'temp_max': temp_max,
             'humidity': humidity,
             'pressure': pressure,
             'wind_speed': wind_speed,
+            'main': main,
             'description': description,
+            'clouds': clouds,
+            'visibility': visibility,
             'timestamp': timestamp
         }
 

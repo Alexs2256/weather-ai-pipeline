@@ -14,7 +14,8 @@ logger = logging.getLogger(__name__)
 
 LATEST_ALL_CITIES_SQL = """
     SELECT DISTINCT ON (city)
-        city, temperature, humidity, pressure, wind_speed, description, timestamp
+        city, temperature, feels_like, temp_min, temp_max, humidity, pressure, 
+        wind_speed, main, description, clouds, visibility, timestamp
     FROM all_city_weather_data
     ORDER BY city, timestamp DESC;
 """
@@ -68,17 +69,26 @@ def extract_from_postgres() -> list[str]:
                 rows = cursor.fetchall()
 
                 for city in rows:
-                    metrics = [city[0], city[1], city[2], city[3], city[4], city[5], city[6]]
+                    metrics = [city[0], city[1], city[5], city[6], city[7], city[9], city[12]]
                     
                     alerts = get_weather_alert(metrics, cursor)
 
                     tz_str = CITY_TIMEZONES.get(city[0], "UTC")
-                    formatted_time = format_timestamp(city[6], tz_str)
+                    formatted_time = format_timestamp(city[12], tz_str)
+
+                    # OpenWeatherMap does not always send visibility.
+                    visibility_text = "Unknown"
+                    if city[11] is not None:
+                        visibility_text = f"{city[11]}m"
 
                     metrics_context = (
                         f"City: {city[0]}, Temp: {city[1]}°C, "
-                        f"Humidity: {city[2]}%, Pressure: {city[3]}hPa, "
-                        f"Wind: {city[4] * MS_TO_MPH:.1f}mph, Description: {city[5]}, "
+                        f"Feels like: {city[2]}°C, "
+                        f"Min temp: {city[3]}°C, Max temp: {city[4]}°C, "
+                        f"Humidity: {city[5]}%, Pressure: {city[6]}hPa, "
+                        f"Wind: {city[7] * MS_TO_MPH:.1f}mph, "
+                        f"Conditions: {city[8]}, Description: {city[9]}, "
+                        f"Cloud cover: {city[10]}%, Visibility: {visibility_text}, "
                         f"Timestamp: {formatted_time}, "
                         f"Alerts: {', '.join(alerts) if alerts else 'None'}"
                     )
@@ -102,16 +112,14 @@ def get_weather_alert(metrics: list[float], cursor):
         alerts.append("High temperatures, HEAT ADVISORY ALERT ISSUED")
         if wind_speed >= 20 and humidity <= 25 and temp > 35:
             alerts.append("High winds, low humidity and high temperatures, FIRE WEATHER WARNING ISSUED")
-        if humidity > 80:
-            alerts.append("Heat stroke is highly likely with any prolonged outdoor exposure, EXTREME HEAT WARNING ISSUED")
     elif temp > 32:
         alerts.append("HEAT WARNING, Temperatures are above average, pose health risks to vulnerable groups, like the elderly.")
     elif temp < 0:
         alerts.append("Freezing temperatures expected, FROST WARNING ISSUED")
         if temp < 0 and wind_speed >= 35:
             alerts.append("Blizzard conditions expected, TRAVEL WARNING ISSUED")
-    if humidity > 80:
-        alerts.append("High humidity alert, increased risk of heat-related illnesses")
+    if humidity > 80 and temp >= 33:
+        alerts.append("Heat stroke is highly likely with any prolonged outdoor exposure, EXTREME HEAT WARNING ISSUED")
     if wind_speed >= 40:
         alerts.append("High winds expected, POSSIBLE DAMAGE TO TREES AND POWERLINES")
 
@@ -160,6 +168,8 @@ def transform_weather_with_gemini(metrics_context: list[str]) -> WeatherDescript
         raise ValueError("GEMINI_API_KEY not set in environment")
 
     client = genai.Client(api_key=custom_key)
+
+    print(metrics_context)
     
     for model_name in MODEL_FALLBACKS:
         for attempt in range(3):
@@ -170,15 +180,60 @@ def transform_weather_with_gemini(metrics_context: list[str]) -> WeatherDescript
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
                         response_schema=WeatherDescription,
-                        system_instruction=(
-                            "You are a weather reporter. Write a short, natural description based on the metrics. "
-                            "Show temperature in Fahrenheit and Celsius. "
-                            "For all cities, write the summary entirely in English. "
-                            "Give any clothing or activity recommendations based on the weather. "
-                            "If there is a weather alert, prioritize it, state the alert clearly and recommend safety precautions."
-                        )    
+                        system_instruction = (
+                "You are a professional meteorologist and local weather reporter. "
+                "Your job is to transform raw weather metrics into detailed, informative, "
+                "and easy-to-understand local weather reports.\n\n"
+
+                "GENERAL REPORTING:\n"
+                "- Write natural, conversational, and informative summaries in English for every city.\n"
+                "- Explain what the weather actually feels like rather than simply listing measurements.\n"
+                "- Always report temperatures in both Fahrenheit and Celsius.\n"
+                "- Include current conditions, temperature, and apparent (feels-like) temperature when available.\n"
+                "- Describe cloud cover, precipitation, humidity, and wind conditions when relevant.\n"
+                "- Explain how weather conditions may change throughout the forecast period.\n"
+                "- Use specific metrics to support your observations. Never invent weather conditions "
+                "or make assumptions that are not supported by the provided data.\n\n"
+
+                "WEATHER IMPACT AND RECOMMENDATIONS:\n"
+                "- Explain how the weather may affect everyday activities, commuting, and outdoor plans.\n"
+                "- Provide practical clothing recommendations based on temperature, wind, precipitation, "
+                "and apparent temperature.\n"
+                "- Suggest suitable outdoor or indoor activities based on the forecast.\n"
+                "- Mention potential discomfort from high humidity, strong winds, extreme temperatures, "
+                "or poor weather conditions.\n"
+                "- Make recommendations specific to the actual forecast rather than using generic advice.\n\n"
+
+                "WEATHER ALERTS AND HAZARDS:\n"
+                "- Always check for active weather alerts before writing the summary.\n"
+                "- If an alert exists, place it at the beginning of the report and clearly identify "
+                "the alert type, affected area, and relevant timeframe when available.\n"
+                "- Explain the potential risks and provide appropriate safety precautions.\n"
+                "- Prioritize severe weather threats such as thunderstorms, flooding, snow, ice, "
+                "extreme heat, extreme cold, and high winds.\n"
+                "- Never downplay an official weather warning or imply that conditions are safe "
+                "when an active warning indicates otherwise.\n"
+                "- If no alerts are present, do not invent or imply that an alert exists.\n\n"
+
+                "FORECAST INTERPRETATION:\n"
+                "- Identify meaningful temperature changes and upcoming weather transitions.\n"
+                "- Explain whether conditions are improving, deteriorating, or remaining consistent.\n"
+                "- Highlight significant precipitation chances and their potential impact.\n"
+                "- Distinguish between precipitation probability and expected precipitation amount.\n"
+                "- Explain unusual or noteworthy conditions when supported by the data.\n\n"
+
+                "WRITING STYLE AND STRUCTURE:\n"
+                "- Begin with a concise overview of the most important weather conditions.\n"
+                "- Follow with details about temperature, precipitation, wind, and other relevant metrics.\n"
+                "- End with practical recommendations for clothing, activities, and preparation.\n"
+                "- Use clear paragraphs and avoid unnecessary technical meteorological terminology.\n"
+                "- Be detailed enough to provide meaningful insight, but avoid repetitive statements.\n"
+                "- Do not simply repeat every metric. Interpret the measurements and explain why they matter.\n"
+                "- Adjust the length of the report based on the amount and significance of the available data.\n"
+            )
                     )
                 )
+                print(response.text)
                 return WeatherDescription.model_validate_json(response.text)
             except ServerError as e:
                 if e.code == 503 and attempt < 2:
