@@ -28,6 +28,9 @@ CITY_TIMEZONES = {
     "New York": "America/New_York",
     "Tokyo":    "Asia/Tokyo",
     "Berlin":   "Europe/Berlin",
+    "Athens":   "Europe/Athens",
+    "Cairo":    "Africa/Cairo",
+    "Nuuk":     "America/Godthab",
 }
 
 DB_CONFIG = {

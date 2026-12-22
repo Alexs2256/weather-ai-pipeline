@@ -5,7 +5,7 @@ import pytz
 import streamlit as st
 import streamlit.components.v1 as components
 from plugins.weather_pipeline import pipeline
-from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH
+from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH, CITY_TIMEZONES
 from plugins.weather_pipeline.weather_prediction import run_pipeline
 # source ~/airflow_venv/bin/activate
 # streamlit run projects/DataEngineerProj1/dashboard.py
@@ -137,6 +137,9 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
         "New York": "https://flagcdn.com/w40/us.png",
         "Tokyo":    "https://flagcdn.com/w40/jp.png",
         "Berlin":   "https://flagcdn.com/w40/de.png",
+        "Athens":   "https://flagcdn.com/w40/gr.png",
+        "Cairo":    "https://flagcdn.com/w40/eg.png",
+        "Nuuk":     "https://flagcdn.com/w40/gl.png",
     }
     flag_url = flags.get(city, "")
 
@@ -200,13 +203,6 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
     else:
         rain_col.metric("🌤️", f"{record['description']}")
     
-    CITY_TIMEZONES = {
-        "London":   "Europe/London",
-        "New York": "America/New_York",
-        "Tokyo":    "Asia/Tokyo",
-        "Berlin":   "Europe/Berlin",
-    }
-
     tz_str = CITY_TIMEZONES.get(city, "UTC")
     formatted_time = format_timestamp(record['timestamp'], tz_str)
     st.caption(f"Last updated: {formatted_time}")
@@ -285,10 +281,16 @@ def main():
         st.warning("No data found. Run the pipeline first.")
         return
     
+    city_options = ["All cities"]
+    for i in range(len(records)):
+        city_options.append(records[i]["city"])
+    selected_city = st.selectbox("Show city", city_options)
+
     with psycopg2.connect(**DB_CONFIG) as conn:
         with conn.cursor() as cursor:
-            for record in records:
-                render_city_card(record, summaries, cursor)
+            for i in range(len(records)):
+                if selected_city == "All cities" or selected_city == records[i]["city"]:
+                    render_city_card(records[i], summaries, cursor)
 
 
 if __name__ == "__main__":
