@@ -4,9 +4,9 @@
 
 [![Live Demo](https://img.shields.io/badge/Streamlit-Live%20Demo-red?style=for-the-badge&logo=streamlit)](https://weather-ai-pipeline-qhr9ghvc5zcefnmgqyuz7p.streamlit.app/)
 
-An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed on AWS EC2 with Docker Compose. Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau (including a 7-day forecast accuracy study), and the code is checked by GitHub Actions CI.
+An automated weather data pipeline that fetches live weather data for global cities, generates AI-powered summaries using Google Gemini, detects severe weather alerts, and exposes the data through a REST API and interactive dashboard. Orchestrated with Apache Airflow and deployed with Docker Compose (first on AWS EC2, now on an Oracle Cloud Always Free server). Production data is modeled and tested with dbt in BigQuery, analyzed in Tableau (including a 7-day forecast accuracy study), and the code is checked by GitHub Actions CI.
 
-> **Status:** the pipeline ran in production on AWS EC2 from Oct 13 to Nov 18, 2026 (433 scheduled runs) and is now paused, so the live demo shows data through Nov 18.
+> **Status:** the pipeline ran in production on AWS EC2 from Oct 13 to Nov 18, 2026 (433 scheduled runs), then paused. It was restarted on 22 Dec 2026 on an Oracle Cloud Always Free server, now covering seven cities and extra weather fields. The dbt models and forecast accuracy study below use the original four cities and the Oct 13 to Nov 18 window.
 
 ---
 
@@ -16,7 +16,8 @@ An automated weather data pipeline that fetches live weather data for global cit
 OpenWeatherMap API
        │
        ▼
-  [Extract] ──► Raw weather data (temp, humidity, pressure, wind, description)
+  [Extract] ──► Raw weather data (temp, feels-like, min/max, humidity, pressure, wind,
+                 conditions, cloud cover, visibility, description)
        │
        ▼
   [Transform] ──► Clean & structure data, detect weather conditions
@@ -70,14 +71,14 @@ GFS 1–7 day forecasts ──► BigQuery ──► joined to production readin
 
 ## ✨ Features
 
-- **ETL Pipeline** — Extracts live weather data from OpenWeatherMap for London, New York, Tokyo, and Berlin
+- **ETL Pipeline** — Extracts live weather data from OpenWeatherMap for London, New York, Tokyo, Berlin, Athens, Cairo, and Nuuk
 - **AI Summaries** — Google Gemini generates English weather reports with clothing and activity tips, using structured output validation (Pydantic), retries, and automatic model fallback
-- **Weather Alert System** — Multi-signal detection for heat, frost, blizzard, fire weather, high winds, humidity, and storm conditions
+- **Weather Alert System** — Warnings for heat, frost, blizzard, fire weather, high winds, and storms, plus everyday advisories for rain, snow, thunderstorms, low visibility, wind, cold, and warm weather
 - **Storm Detection** — Pressure drop analysis against a reading 3–4 hours earlier to detect incoming storms
 - **FastAPI REST API** — Three endpoints to query current weather and AI summaries programmatically
-- **Streamlit Dashboard** — Live weather cards with country flags, condition icons, and alert banners
+- **Streamlit Dashboard** — Live weather cards with country flags, condition icons, feels-like, min/max temperature, cloud cover, visibility, and alert banners, plus a city selector
 - **Text-to-Speech** — Browser-based text-to-speech reads each city's summary aloud
-- **Cloud deployment** — Airflow, FastAPI, and Streamlit run on an AWS EC2 Linux server using Docker Compose
+- **Cloud deployment** — Airflow, FastAPI, and Streamlit ran on an AWS EC2 Linux server using Docker Compose. Airflow now runs on an Oracle Cloud Always Free Arm server, and the dashboard on Streamlit Cloud
 - **Docker** — PostgreSQL runs in a Docker container for easy local setup
 - **Data Warehouse & Testing** — Production readings exported to BigQuery and modeled with dbt, with 53 data tests and a unit test across the project
 - **Analysis** — Tableau Public dashboards measuring how well the storm alerts predicted rain, and how accurate 1–7 day temperature forecasts were against the pipeline's own readings
@@ -96,7 +97,7 @@ GFS 1–7 day forecasts ──► BigQuery ──► joined to production readin
 | Validation | Pydantic |
 | API | FastAPI + Uvicorn |
 | Dashboard | Streamlit |
-| Cloud / Deployment | AWS EC2, Docker Compose |
+| Cloud / Deployment | Docker Compose on AWS EC2 (Oct to Nov 2026), Oracle Cloud Always Free (current) |
 | Data Warehouse | Google BigQuery |
 | Transformation & Testing | dbt (staging model, data tests, unit test) |
 | Analysis | Tableau Public |
@@ -212,7 +213,23 @@ streamlit run dashboard.py
 
 ---
 
-## ☁️ Deployment (AWS EC2)
+## ☁️ Deployment
+
+### Current: Oracle Cloud Always Free
+
+Since 22 Dec 2026, Airflow runs in Docker Compose on an Oracle Cloud Always Free Arm instance (Ubuntu). The dashboard stays on Streamlit Cloud and reads from the same Neon database.
+
+```bash
+git clone https://github.com/Alexs2256/weather-ai-pipeline.git
+cd weather-ai-pipeline
+# create .env from .env.example
+sudo chown -R 50000:0 data     # lets the Airflow container write here
+sudo docker compose up -d --build airflow
+```
+
+The Airflow UI is bound to localhost on the server, so it is opened through an SSH tunnel (`ssh -L 8080:localhost:8080 ...`). Code updates are a `git pull` on the server.
+
+### Earlier: AWS EC2
 
 The pipeline ran on a Linux AWS EC2 instance, with Airflow, the FastAPI service, and the Streamlit dashboard managed together through Docker Compose.
 
@@ -268,15 +285,21 @@ Alerts are generated automatically based on metric thresholds:
 
 | Alert | Condition |
 |---|---|
-| 🟠 Heat Warning | Temp > 32°C, up to 35°C |
-| 🔴 Heat Advisory | Temp > 35°C |
-| 🔴 Extreme Heat Warning | Temp > 35°C + Humidity > 80% |
+| 🟠 Heat Warning | Temp > 35°C |
 | 🔴 Fire Weather Warning | Temp > 35°C + Wind ≥ 20mph + Humidity ≤ 25% |
-| 🔴 Blizzard Warning | Temp < 0°C + Wind ≥ 35mph |
+| 🔵 Heat Advisory | Temp > 32°C, up to 35°C |
+| 🟠 Extreme Heat Warning | Humidity > 80% + Temp ≥ 33°C |
 | 🟠 Frost Warning | Temp < 0°C |
-| 🟠 High Wind Warning | Wind ≥ 40mph |
+| 🔴 Blizzard Warning | Temp < 0°C + Wind ≥ 35mph |
+| 🔵 High Wind Alert | Wind ≥ 40mph |
 | 🔴 Storm Alert | Pressure falling by an average of ≥ 3hPa per 3 hours (measured over 3–4 hours) |
-| 🔵 High Humidity Alert | Humidity > 80% |
+| 🔵 Rain / Snow / Thunderstorm Advisory | Current condition is rain or drizzle, snow, or thunderstorm |
+| 🔵 Low Visibility Advisory | Visibility < 1,000 m |
+| 🔵 Windy Advisory | Wind from 20mph up to 40mph |
+| 🔵 Cold Advisory | Feels-like temp ≤ 0°C |
+| 🔵 Warm Weather Advisory | Feels-like temp ≥ 28°C while the actual temp is 32°C or below |
+
+The colors are how the dashboard shows each alert. Red marks storm, blizzard, and fire alerts, orange marks anything else called a warning, and blue marks the rest. The advisories that use feels-like, conditions, and visibility only apply to readings that have those values.
 
 Wind arrives from OpenWeatherMap in m/s and is converted to mph before the wind thresholds are checked.
 
