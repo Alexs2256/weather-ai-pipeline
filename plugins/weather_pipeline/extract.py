@@ -11,7 +11,7 @@ API_KEY = settings.api_key
 if not API_KEY:
     raise ValueError("API_KEY not set in environment")
 
-CITY_NAME = ["London", "New York", "Tokyo", "Berlin"]  # Example cities
+CITY_NAME = ["London", "New York", "Tokyo", "Berlin", 'Athens', 'Cairo', 'Nuuk']  # Example cities
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = BASE_DIR / "data"
