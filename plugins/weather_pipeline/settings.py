@@ -20,5 +20,7 @@ class Settings(BaseSettings):
     db_port: int = 5432
     gemini_key: str
     api_key: str
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
 
 settings = Settings()
