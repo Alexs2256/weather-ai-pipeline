@@ -1,5 +1,6 @@
 import logging
 import json
+import pandas as pd
 import psycopg2
 import pytz
 import streamlit as st
@@ -54,6 +55,21 @@ LATEST_SUMMARIES_SQL = """
     FROM gemini_prompt
     ORDER BY city, generated_at DESC;
 """
+
+# Counts back from the city's newest reading, so a paused pipeline still shows a chart.
+HISTORY_SQL = """
+    SELECT timestamp, temperature, feels_like, wind_speed
+    FROM all_city_weather_data
+    WHERE city = %s
+      AND timestamp >= (
+          SELECT MAX(timestamp) FROM all_city_weather_data WHERE city = %s
+      ) - INTERVAL '48 hours'
+    ORDER BY timestamp;
+"""
+
+# Chart colors: blue, then orange.
+CHART_BLUE = "#257de0"
+CHART_ORANGE = "#f47230"
 
 @st.cache_data(ttl=600)
 def fetch_latest_records() -> list[dict]:
@@ -128,6 +144,56 @@ def speak_summary(text: str, city: str):
 
     components.html(html, height=50)
 
+
+@st.cache_data(ttl=600)
+def fetch_history(city):
+    """Returns the last 48 hours of readings for one city, in its local time."""
+    with psycopg2.connect(**DB_CONFIG) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(HISTORY_SQL, (city, city))
+            rows = cursor.fetchall()
+
+    tz = pytz.timezone(CITY_TIMEZONES.get(city, "UTC"))
+    times = []
+    temperatures = []
+    feels_likes = []
+    wind_speeds = []
+
+    for i in range(len(rows)):
+        timestamp, temperature, feels_like, wind_speed = rows[i]
+        # Drop the zone label after converting, so the chart shows the city's clock.
+        local_time = pytz.utc.localize(timestamp).astimezone(tz).replace(tzinfo=None)
+        times.append(local_time)
+        temperatures.append(temperature)
+        feels_likes.append(feels_like)
+        wind_speeds.append(wind_speed * MS_TO_MPH)
+
+    history = pd.DataFrame()
+    history["Local time"] = times
+    history["Temperature"] = temperatures
+    history["Feels like"] = feels_likes
+    history["Wind (mph)"] = wind_speeds
+    return history
+
+def render_charts(city):
+    history = fetch_history(city)
+    if len(history) < 2:
+        st.caption("Not enough readings yet to draw charts.")
+        return
+
+    st.subheader("Temperature, last 48 hours (°C)")
+    st.line_chart(
+        history,
+        x="Local time",
+        y=["Temperature", "Feels like"],
+        color=[CHART_BLUE, CHART_ORANGE],
+    )
+
+    st.subheader("Wind speed, last 48 hours (mph)")
+    st.line_chart(history, x="Local time", y="Wind (mph)", color=CHART_BLUE)
+
+    with st.expander("Show chart data"):
+        st.dataframe(history, hide_index=True)
 
 def render_city_card(record: dict, summaries: dict[str, str], cursor):
     city = record["city"]
@@ -291,6 +357,10 @@ def main():
             for i in range(len(records)):
                 if selected_city == "All cities" or selected_city == records[i]["city"]:
                     render_city_card(records[i], summaries, cursor)
+
+    # Charts are only shown for a single city, to keep "All cities" uncluttered.
+    if selected_city != "All cities":
+        render_charts(selected_city)
 
 
 if __name__ == "__main__":

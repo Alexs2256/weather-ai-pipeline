@@ -1,22 +1,20 @@
-"""Download archived weather forecasts from Open-Meteo's Previous Runs API.
-
-For each city and each hour, the API can tell us what the forecast said
-1 to 7 days *before* that hour (e.g. temperature_2m_previous_day3 is the
-temperature predicted 3 days earlier). Comparing those values with the
-readings we collected ourselves gives forecast accuracy by lead time.
+"""Download live hourly weather forecasts from Open-Meteo.
 
 No API key is needed. Open-Meteo data is CC BY 4.0, so credit it wherever
 results are shown. Free use is non-commercial only.
 
-Usage (the date range is set by START_DATE and END_DATE below):
+Usage (from the project root):
     python plugins/weather_pipeline/extract_forecast.py
 
-Writes one JSON object per line to data/forecast_history.jsonl.
+Writes one JSON object per line to data/live_forecasts.jsonl, replacing the
+previous file.
 """
 
 import json
 import logging
 import time
+from plugins.weather_pipeline.export_bq import main as export_bq_main
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -25,23 +23,20 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = BASE_DIR / "data"
-OUTPUT_PATH = DATA_DIR / "forecast_history.jsonl"
+OUTPUT_PATH = DATA_DIR / "live_forecasts.jsonl"
 
-# The production window of the readings (YYYY-MM-DD, UTC).
-START_DATE = "2026-10-13"
-END_DATE = "2026-11-19"
-
-API_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+API_URL = "https://api.open-meteo.com/v1/forecast"
+FORECAST_DAYS = 9
 
 CITIES = {
     "London": {"lat": 51.5074, "lon": -0.1278},
     "New York": {"lat": 40.7128, "lon": -74.0060},
     "Tokyo": {"lat": 35.6762, "lon": 139.6503},
     "Berlin": {"lat": 52.5200, "lon": 13.4050},
+    "Athens": {"lat": 37.9838, "lon": 23.7275},
+    "Cairo": {"lat": 30.0444, "lon": 31.2357},
+    "Nuuk": {"lat": 64.1814, "lon": -51.6941},
 }
-
-# How many days before the target hour the forecast was made.
-LEAD_DAYS = [1, 2, 3, 4, 5, 6, 7]
 
 # Open-Meteo variable names and our column names. The two lists line up by
 # index. Units are requested to match the readings table: degrees C, percent,
@@ -64,40 +59,24 @@ COLUMNS = [
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 30
 
-def build_params(city, start_date, end_date):
-    hourly_names = []
-    for v in API_VARIABLES:
-        for d in LEAD_DAYS:
-            hourly_names.append(v + "_previous_day" + str(d))
 
+def fetch_live_forecast(city):
+    """Return the raw API response for one city, retrying on errors."""
     params = {
-    'latitude': CITIES[city]["lat"],
-    'longitude': CITIES[city]["lon"],
-    'start_date': start_date,
-    'end_date': end_date,
-    'hourly': ",".join(hourly_names),
-    'wind_speed_unit': "ms",  # readings store wind in m/s
-    'timezone': "UTC",
-    # Pin one model. The API's default picks different models by city and
-    # lead day, so errors could not be compared between them.
-    'models': "gfs_global",
+        "latitude": CITIES[city]["lat"],
+        "longitude": CITIES[city]["lon"],
+        "hourly": ",".join(API_VARIABLES),
+        "forecast_days": FORECAST_DAYS,
+        "wind_speed_unit": "ms",  # readings store wind in m/s
+        "timezone": "UTC",
+        "models": "gfs_global",
     }
-   
-    return params
-
-
-def fetch_city(city, start_date, end_date):
-    """Return the raw API response for one city, retrying on transient errors."""
-    params = build_params(city, start_date, end_date)
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response = requests.get(API_URL, params=params, timeout=TIMEOUT_SECONDS)
             response.raise_for_status()
-            data = response.json()
-            if data.get("error"):
-                raise ValueError("Open-Meteo error: " + str(data.get("reason")))
-            return data
+            return response.json()
         except (requests.RequestException, ValueError) as e:
             if attempt == MAX_ATTEMPTS:
                 raise
@@ -106,54 +85,52 @@ def fetch_city(city, start_date, end_date):
             time.sleep(wait)
 
 
-def parse_response(city, data):
-    """Turn one API response into one row per (target hour, lead day)."""
-
+def parse_response(city, data, now):
+    """Turn one API response into one row per hour, leaving out past hours."""
     hourly = data["hourly"]
     times = hourly["time"]
+    current_hour = now.strftime("%Y-%m-%dT%H:00")
     rows = []
 
     for i in range(len(times)):
-        for lead in LEAD_DAYS:
-            row = {
+        # Both are UTC text in the same format, so they compare in time order.
+        if times[i] < current_hour:
+            continue
+
+        row = {
             "city": city,
             "target_time": times[i] + ":00+00:00",  # UTC, ISO 8601
-            "lead_days": lead
-            }
+        }
 
-            hasValue = False
-            for v in range(len(API_VARIABLES)):
-                key = API_VARIABLES[v] + "_previous_day" + str(lead)
-                value = hourly[key][i]
-                row[COLUMNS[v]] = value
+        has_value = False
+        for v in range(len(API_VARIABLES)):
+            value = hourly[API_VARIABLES[v]][i]
+            row[COLUMNS[v]] = value
 
-                if value is not None:
-                    hasValue = True
+            if value is not None:
+                has_value = True
 
-            # Skip lead times the model did not cover for this hour.
-            if hasValue:
-                rows.append(row)
+        if has_value:
+            rows.append(row)
 
     return rows
 
 
-def extract_forecast_history(start_date, end_date):
-    """Fetch and parse archived forecasts for every city. Returns a list of dicts."""
+def extract_live_forecasts():
+    """Fetch and parse the forecast for every city. Returns a list of dicts."""
+    now = datetime.now(timezone.utc)
     all_rows = []
+    cities = list(CITIES)
 
-    for city in CITIES:
-        data = fetch_city(city, start_date, end_date)
-        rows = parse_response(city, data)
-        logger.info("%s: %d forecast rows", city, len(rows))
+    for i in range(len(cities)):
+        data = fetch_live_forecast(cities[i])
+        rows = parse_response(cities[i], data, now)
+        logger.info("%s: %d forecast rows", cities[i], len(rows))
 
-        for row in rows:
-            all_rows.append(row)
+        for j in range(len(rows)):
+            all_rows.append(rows[j])
 
         time.sleep(1)  # be polite to a free API
-        
-    # Example row of the data being extraxted from the API:
-    # {'city': 'London', 'target_time': '2026-10-13T00:00:00+00:00', 'lead_days': 1, 'temperature': 15.9, 
-    # 'humidity': 91, 'pressure': 1014.7, 'wind_speed': 3.3, 'precipitation_mm': 0.0}
 
     return all_rows
 
@@ -167,11 +144,13 @@ def write_jsonl(rows, path=OUTPUT_PATH):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    rows = extract_forecast_history(START_DATE, END_DATE)
+    rows = extract_live_forecasts()
     if len(rows) == 0:
         raise SystemExit("No forecast rows returned. Nothing was written.")
     write_jsonl(rows)
     logger.info("Wrote %d rows to %s", len(rows), OUTPUT_PATH)
 
+
 if __name__ == "__main__":
     main()
+    export_bq_main()
