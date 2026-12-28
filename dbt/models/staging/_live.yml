@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: stg_live_forecasts
+    description: Latest hourly forecast for each city, with units in the column names.
+    columns:
+      - name: forecast_id
+        description: City and target hour.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: city
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["London", "New York", "Tokyo", "Berlin", "Athens", "Cairo", "Nuuk"]
+
+      - name: target_at
+        description: The hour (UTC) the forecast is predicting.
+        data_tests:
+          - not_null
+
+      - name: temperature_c
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: -50
+                max_value: 55
+
+      - name: humidity_pct
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 100
+
+      - name: pressure_hpa
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 870
+                max_value: 1085
+
+      - name: wind_speed_ms
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 75
+
+      - name: wind_speed_mph
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 168
+
+      - name: precipitation_mm
+        data_tests:
+          - not_null
+          - in_range:
+              arguments:
+                min_value: 0
+                max_value: 300
