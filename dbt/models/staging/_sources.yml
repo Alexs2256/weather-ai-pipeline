@@ -13,3 +13,8 @@ sources:
           data/forecast_history.jsonl. One row per city, target hour and lead
           time (1 to 7 days before the target hour). wind_speed is in m/s.
           Data by Open-Meteo.com, CC BY 4.0.
+      - name: live_forecasts
+        description: >
+          Latest Open-Meteo forecast (GFS global), loaded from
+          data/live_forecasts.jsonl and replaced on each load. One row per city
+          and target hour. wind_speed is in m/s. Data by Open-Meteo.com, CC BY 4.0.

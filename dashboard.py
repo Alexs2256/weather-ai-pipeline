@@ -5,7 +5,9 @@ import psycopg2
 import pytz
 import streamlit as st
 import streamlit.components.v1 as components
+from google.oauth2 import service_account
 from plugins.weather_pipeline import pipeline
+from plugins.weather_pipeline.alerts import parse_alert_rule, read_forecasts_from_bigquery, interpret_forecast
 from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH, CITY_TIMEZONES
 from plugins.weather_pipeline.weather_prediction import run_pipeline
 # source ~/airflow_venv/bin/activate
@@ -195,6 +197,47 @@ def render_charts(city):
     with st.expander("Show chart data"):
         st.dataframe(history, hide_index=True)
 
+def get_bigquery_credentials():
+    """Returns the service account from Streamlit secrets, or None to use the local .env setup."""
+    try:
+        if "gcp_service_account" not in st.secrets:
+            return None
+    except Exception:
+        return None
+    return service_account.Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]))
+
+def render_forecast_question():
+    """A question box for forecasts. It never saves alerts or sends messages."""
+    st.subheader("Ask about the forecast")
+    with st.form("forecast_question"):
+        question = st.text_input(
+            "Your question",
+            placeholder="What will London be like tomorrow morning?",
+            max_chars=200,
+        )
+        asked = st.form_submit_button("Ask")
+
+    if not asked or not question.strip():
+        return
+
+    try:
+        with st.spinner("Checking the forecast..."):
+            rule = parse_alert_rule(question)
+            if not rule.supported:
+                st.warning(rule.reason)
+                return
+            if not rule.is_forecast:
+                st.info("This box answers forecast questions only, such as 'Tokyo in 3 hours'.")
+                return
+            forecasts = read_forecasts_from_bigquery(rule, get_bigquery_credentials())
+            if len(forecasts) == 0:
+                st.info("No forecast is available for that time.")
+                return
+            st.success(interpret_forecast(forecasts, question))
+    except Exception:
+        logger.exception("The forecast question failed")
+        st.error("The forecast could not be loaded. Please try again later.")
+
 def render_city_card(record: dict, summaries: dict[str, str], cursor):
     city = record["city"]
 
@@ -335,6 +378,8 @@ def main():
             st.success("Pipeline executed successfully!")
         except Exception as e:
             st.error(f"Pipeline execution failed: {e}")
+
+    render_forecast_question()
 
     try:
         records = fetch_latest_records()
