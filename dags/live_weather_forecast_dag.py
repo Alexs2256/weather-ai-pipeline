@@ -1,0 +1,33 @@
+from airflow import DAG
+from airflow.operators.python import PythonOperator
+from datetime import datetime, timedelta
+from plugins.weather_pipeline.extract_forecast import main as extract_forecast_main
+from plugins.weather_pipeline.export_bq import main as export_bq_main
+
+default_args = {
+    "owner": "alex",
+    "retries": 1,
+    'retry_delay': timedelta(minutes=5)
+}
+
+with DAG(
+    dag_id="live_forecast_elt",
+    start_date=datetime(2024, 1, 23),
+    schedule="0 */6 * * *",
+    catchup=False,
+    default_args=default_args,
+
+) as dag:
+
+  extract_forecast = PythonOperator(
+        task_id="extract_forecast",
+        python_callable=extract_forecast_main,
+    )
+  
+  export_bq = PythonOperator(
+        task_id="export_bq",
+        python_callable=export_bq_main,
+    )
+  
+  extract_forecast >> export_bq 
+
