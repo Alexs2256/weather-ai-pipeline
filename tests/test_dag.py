@@ -19,10 +19,10 @@ for _key, _value in DUMMY_ENV.items():
 from airflow.models import DagBag  # noqa: E402
 
 
-def test_weather_etl_dag_loads_with_four_tasks():
+def test_weather_etl_dag_loads_with_five_tasks():
     dag_bag = DagBag(dag_folder="dags/weather_etl_dag.py", include_examples=False)
 
     assert dag_bag.import_errors == {}
     dag = dag_bag.get_dag("weather_etl")
     assert dag is not None
-    assert len(dag.tasks) == 4
+    assert len(dag.tasks) == 5
