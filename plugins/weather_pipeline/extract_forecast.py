@@ -13,7 +13,6 @@ previous file.
 import json
 import logging
 import time
-from plugins.weather_pipeline.export_bq import main as export_bq_main
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -152,5 +151,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from plugins.weather_pipeline.export_bq import main as export_bq_main
+
     main()
     export_bq_main()

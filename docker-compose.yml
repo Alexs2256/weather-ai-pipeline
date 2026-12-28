@@ -11,9 +11,11 @@ services:
       AIRFLOW__CORE__DAGS_FOLDER: /app/dags
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/gcp/weather-key.json
     volumes:
       - .:/app:ro
       - ./data:/app/data
+      - ${HOME}/.gcp/weather-key.json:/opt/gcp/weather-key.json:ro
       - airflow_home:/opt/airflow
     ports:
       - "127.0.0.1:8080:8080"
