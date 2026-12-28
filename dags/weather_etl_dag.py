@@ -5,6 +5,7 @@ from plugins.weather_pipeline.extract import extract_main
 from plugins.weather_pipeline.transform import transform_main
 from plugins.weather_pipeline.load import load_data_to_postgres
 from plugins.weather_pipeline.weather_prediction import run_pipeline
+from plugins.weather_pipeline.alerts import check_alerts 
 
 default_args = {
     "owner": "alex",
@@ -46,5 +47,11 @@ with DAG(
         python_callable=run_pipeline,
     )
 
+    alert_check = PythonOperator(
+        task_id="alert_check",
+        python_callable=check_alerts,
+    )
 
-    extract >> transform >> load >> weather_prediction
+
+    extract >> transform >> load >> weather_prediction 
+    load >> alert_check

@@ -3,6 +3,7 @@ from airflow.operators.python import PythonOperator
 from datetime import datetime, timedelta
 from plugins.weather_pipeline.extract_forecast import main as extract_forecast_main
 from plugins.weather_pipeline.export_bq import main as export_bq_main
+from airflow.operators.bash import BashOperator
 
 default_args = {
     "owner": "alex",
@@ -29,5 +30,14 @@ with DAG(
         python_callable=export_bq_main,
     )
   
-  extract_forecast >> export_bq 
+  dbt_build = BashOperator(
+        task_id="dbt_build",
+        bash_command=(
+            "cd /app/dbt && /home/airflow/dbt_venv/bin/dbt --no-send-anonymous-usage-stats build "
+            "--select source:weather_raw.live_forecasts stg_live_forecasts "
+            "--profiles-dir /app/dbt --target-path /tmp/dbt_target --log-path /tmp/dbt_logs"
+        ),
+    )
+  
+  extract_forecast >> export_bq >> dbt_build 
 
