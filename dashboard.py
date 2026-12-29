@@ -8,8 +8,9 @@ import streamlit.components.v1 as components
 from google.oauth2 import service_account
 from plugins.weather_pipeline import pipeline
 from plugins.weather_pipeline.alerts import parse_alert_rule, read_forecasts_from_bigquery, interpret_forecast
-from plugins.weather_pipeline.weather_prediction import get_weather_alert, MS_TO_MPH, CITY_TIMEZONES
+from plugins.weather_pipeline.weather_prediction import get_weather_alert, add_city_timezones, MS_TO_MPH, CITY_TIMEZONES
 from plugins.weather_pipeline.weather_prediction import run_pipeline
+from plugins.weather_pipeline.extract import add_custom_city, get_cities, get_weather_data, API_KEY
 # source ~/airflow_venv/bin/activate
 # streamlit run projects/DataEngineerProj1/dashboard.py
 
@@ -72,6 +73,9 @@ HISTORY_SQL = """
 # Chart colors: blue, then orange.
 CHART_BLUE = "#257de0"
 CHART_ORANGE = "#f47230"
+
+# The seven built-in cities plus 20 added by users.
+MAX_CITIES = 27
 
 @st.cache_data(ttl=600)
 def fetch_latest_records() -> list[dict]:
@@ -206,6 +210,44 @@ def get_bigquery_credentials():
         return None
     return service_account.Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]))
 
+def add_city():
+    """Lets the user add a city for the pipeline to track."""
+    st.subheader("Add your city")
+    with st.form("add_city"):
+        city = st.text_input("City name", placeholder="Leeds", max_chars=100)
+        time_zone = st.selectbox(
+            "Time zone",
+            pytz.common_timezones,
+            index=None,
+            placeholder="Type to search, e.g. Europe/London",
+        )
+        asked = st.form_submit_button("Add city")
+
+    if not asked:
+        return
+    if not city.strip() or time_zone is None:
+        st.warning("Enter a city and pick a time zone.")
+        return
+
+    try:
+        # get_cities also creates the table if it does not exist yet.
+        if len(get_cities()) >= MAX_CITIES:
+            st.warning("The city list is full.")
+            return
+
+        data = get_weather_data(city.strip(), API_KEY)
+        if data is None:
+            st.error("That city could not be found.")
+            return
+
+        # Use the service's spelling, so "leeds" and "Leeds" are not saved twice.
+        add_custom_city(data["name"], time_zone)
+        st.success(data["name"] + " added. Its weather will appear within 2 hours.")
+    except Exception:
+        logger.exception("Adding a city failed")
+        st.error("The city could not be added. Please try again later.")
+
+
 def render_forecast_question():
     """A question box for forecasts. It never saves alerts or sends messages."""
     st.subheader("Ask about the forecast")
@@ -250,6 +292,7 @@ def render_city_card(record: dict, summaries: dict[str, str], cursor):
         "Cairo":    "https://flagcdn.com/w40/eg.png",
         "Nuuk":     "https://flagcdn.com/w40/gl.png",
     }
+
     flag_url = flags.get(city, "")
 
     st.markdown(
@@ -381,8 +424,10 @@ def main():
 
     st.link_button("📣 Get weather alerts on Telegram", "https://t.me/alexs_weather_alerts")
     render_forecast_question()
+    add_city()
 
     try:
+        add_city_timezones()
         records = fetch_latest_records()
         summaries = get_all_summaries()
     except Exception as e:
