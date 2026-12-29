@@ -21,7 +21,7 @@ jobs:
           pip install "apache-airflow==2.10.5" \
             --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
           pip install ruff pytest pandas google-genai pydantic-settings deep-translator \
-            python-dotenv pytz requests psycopg2-binary \
+            python-dotenv pytz requests psycopg2-binary google-cloud-bigquery \
             --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.12.txt
       - name: Ruff
         run: ruff check .
