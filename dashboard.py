@@ -379,6 +379,7 @@ def main():
         except Exception as e:
             st.error(f"Pipeline execution failed: {e}")
 
+    st.link_button("📣 Get weather alerts on Telegram", "https://t.me/alexs_weather_alerts")
     render_forecast_question()
 
     try:
