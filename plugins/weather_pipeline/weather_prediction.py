@@ -21,7 +21,7 @@ LATEST_ALL_CITIES_SQL = """
 """
 
 # OpenWeatherMap "metric" units give wind in m/s; our alert thresholds are in mph.
-MS_TO_MPH = 2.23694
+MS_TO_MPH = 2.23694 
 
 CITY_TIMEZONES = {
     "London":   "Europe/London",
@@ -62,9 +62,25 @@ def format_timestamp(ts, timezone_str):
         ts = pytz.utc.localize(ts)
     return ts.astimezone(tz).strftime("%Y-%m-%d %I:%M %p %Z")
 
+def add_city_timezones():
+    with psycopg2.connect(**DB_CONFIG) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+            SELECT city, time_zone
+            FROM Custom_Cities
+            """)
+
+            rows = cursor.fetchall()
+
+            if rows:
+                for city in rows:
+                    if city[0] not in CITY_TIMEZONES:
+                        CITY_TIMEZONES[city[0]] = city[1]
+
 def extract_from_postgres() -> list[str]:
     """Fetches raw weather metrics and structures them into text prompts."""
     all_cities = []
+    add_city_timezones()
     try:
         with psycopg2.connect(**DB_CONFIG) as conn:
             with conn.cursor() as cursor:
@@ -108,7 +124,8 @@ def extract_from_postgres() -> list[str]:
 def get_weather_alert(metrics: list[float], cursor):
     """Checks weather metrics against thresholds and returns any relevant alerts."""
     temp, humidity = float(metrics[1]), float(metrics[2])
-    wind_speed = float(metrics[4]) * MS_TO_MPH
+    wind_speed = (float(metrics[4])) * MS_TO_MPH
+    
     alerts = []
     
     if temp > 35:
@@ -258,7 +275,6 @@ def transform_weather_with_gemini(metrics_context: list[str]) -> WeatherDescript
             )
                     )
                 )
-                print(response.text)
                 return WeatherDescription.model_validate_json(response.text)
             except ServerError as e:
                 if e.code == 503 and attempt < 2:
