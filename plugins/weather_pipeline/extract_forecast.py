@@ -15,6 +15,9 @@ import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from plugins.weather_pipeline.settings import settings
+from plugins.weather_pipeline.extract import get_weather_data
+import psycopg2
 
 import requests
 
@@ -25,7 +28,21 @@ DATA_DIR = BASE_DIR / "data"
 OUTPUT_PATH = DATA_DIR / "live_forecasts.jsonl"
 
 API_URL = "https://api.open-meteo.com/v1/forecast"
+API_KEY = settings.api_key
 FORECAST_DAYS = 9
+
+DB_CONFIG = {
+    "host": settings.db_host,
+    "dbname": settings.db_name,
+    "user": settings.db_user,
+    "password": settings.db_password,
+    "port": settings.db_port,
+    # Updated to check for "neon" instead of "neon.tech"
+    "sslmode": (
+        "require" if "neon" in settings.db_host else "prefer"
+    ),
+}
+
 
 CITIES = {
     "London": {"lat": 51.5074, "lon": -0.1278},
@@ -58,6 +75,23 @@ COLUMNS = [
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 30
 
+def get_added_cities():
+    with psycopg2.connect(**DB_CONFIG) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+            SELECT city
+            FROM Custom_Cities
+        """)
+            
+            rows = cursor.fetchall()
+            if rows:
+                for city in rows:
+                    if city[0] not in CITIES:
+                        data = get_weather_data(city[0], API_KEY)
+                        lat = data["coord"]["lat"]
+                        lon = data["coord"]["lon"]
+                        CITIES[city[0]] = {'lat': lat, 'lon': lon}
+                    
 
 def fetch_live_forecast(city):
     """Return the raw API response for one city, retrying on errors."""
@@ -143,6 +177,7 @@ def write_jsonl(rows, path=OUTPUT_PATH):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    get_added_cities()
     rows = extract_live_forecasts()
     if len(rows) == 0:
         raise SystemExit("No forecast rows returned. Nothing was written.")

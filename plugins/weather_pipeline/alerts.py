@@ -8,7 +8,7 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 import psycopg2
-from typing import Literal, Optional
+from typing import Optional
 from dotenv import load_dotenv
 from google.cloud import bigquery
 from google import genai
@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field
 
 from plugins.weather_pipeline.settings import BASE_DIR, settings
 from plugins.weather_pipeline.telegram import send_telegram
-from plugins.weather_pipeline.weather_prediction import CITY_TIMEZONES, MODEL_FALLBACKS, MS_TO_MPH
+from plugins.weather_pipeline.extract import get_cities
+from plugins.weather_pipeline.weather_prediction import add_city_timezones, CITY_TIMEZONES, MODEL_FALLBACKS, MS_TO_MPH
 
 logger = logging.getLogger(__name__)
 
@@ -35,14 +36,13 @@ DB_CONFIG = {
     ),
  }
 
-
 class AlertRule(BaseModel):
     # False when the request can't be handled, with the reason why.
     supported: bool
     reason: Optional[str] = None
 
     label: Optional[str] = None
-    city: Optional[Literal["London", "New York", "Tokyo", "Berlin", "Athens", "Cairo", "Nuuk"]] = None
+    city: Optional[str] = None
 
     # None means the user did not ask for this condition.
     min_temp_c: Optional[float] = None
@@ -71,7 +71,6 @@ class AlertRule(BaseModel):
 SYSTEM_INSTRUCTION = (
     "You turn a request for a weather alert into a rule. "
     "Only set the conditions the user asked for. "
-    "Supported cities are London, New York, Tokyo, Berlin, Athens, Cairo and Nuuk. "
     "If the request can't be handled, set supported to false and give the reason. "
     "Set is_forecast to true when the user asks about a future time, such as 'tomorrow' or 'on Friday'. "
     "When it is true, always set max_days_ahead (0 is today, 1 is tomorrow) "
@@ -121,7 +120,7 @@ def validate_alert_rule(rule: AlertRule) -> AlertRule:
         rule.reason = "Please give a day and time, such as tomorrow at 9am"
         return rule
 
-    if rule.city not in ["London", "New York", "Tokyo", "Berlin", "Athens", "Cairo", "Nuuk"]:
+    if rule.city not in get_cities():
         rule.supported = False
         rule.reason = f"Unsupported city: {rule.city}"
     # A forecast question does not need conditions.
@@ -136,7 +135,6 @@ def validate_alert_rule(rule: AlertRule) -> AlertRule:
         rule.reason = f"max_humidity {rule.max_humidity} is out of range [0, 100]"
 
     return rule
-
 
 def parse_alert_rule(text: str) -> AlertRule:
     """Sends the user's sentence to Gemini and returns a validated rule."""
@@ -153,7 +151,7 @@ def parse_alert_rule(text: str) -> AlertRule:
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=AlertRule,
-            system_instruction=SYSTEM_INSTRUCTION,
+            system_instruction=SYSTEM_INSTRUCTION + " The only accepted cities are: " + ", ".join(get_cities()),
         ),
     )
 
@@ -295,6 +293,8 @@ def read_forecasts_from_bigquery(rule: AlertRule, credentials=None):
     load_dotenv(BASE_DIR / ".env")
     project_id = os.environ["GCP_PROJECT_ID"]
     client = bigquery.Client(project=project_id, credentials=credentials)
+
+    add_city_timezones()
 
     time_zone = CITY_TIMEZONES[city]
 

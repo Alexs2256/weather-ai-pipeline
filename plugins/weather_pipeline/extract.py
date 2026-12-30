@@ -40,7 +40,6 @@ def add_custom_city(city, timeZone):
             ON CONFLICT (city) DO NOTHING
         """, (city, timeZone))
          
-    CITY_NAME.append(city)  
 
 def get_cities():
     cities = []
@@ -80,7 +79,7 @@ def get_weather_data(city, api_key):
         return data
     
     except requests.RequestException as e:
-        print(f"Failed to fetch data for {city}: {e}")
+        print(f"Failed to fetch data for {city}: {type(e).__name__}")
         return None
     
 def extract_main():
