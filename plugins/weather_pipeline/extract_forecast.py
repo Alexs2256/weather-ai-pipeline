@@ -88,9 +88,12 @@ def get_added_cities():
                 for city in rows:
                     if city[0] not in CITIES:
                         data = get_weather_data(city[0], API_KEY)
+                        if not data:
+                            continue
                         lat = data["coord"]["lat"]
                         lon = data["coord"]["lon"]
                         CITIES[city[0]] = {'lat': lat, 'lon': lon}
+    return CITIES
                     
 
 def fetch_live_forecast(city):
@@ -153,7 +156,8 @@ def extract_live_forecasts():
     """Fetch and parse the forecast for every city. Returns a list of dicts."""
     now = datetime.now(timezone.utc)
     all_rows = []
-    cities = list(CITIES)
+    
+    cities = list(get_added_cities())
 
     for i in range(len(cities)):
         data = fetch_live_forecast(cities[i])
@@ -177,7 +181,6 @@ def write_jsonl(rows, path=OUTPUT_PATH):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    get_added_cities()
     rows = extract_live_forecasts()
     if len(rows) == 0:
         raise SystemExit("No forecast rows returned. Nothing was written.")
